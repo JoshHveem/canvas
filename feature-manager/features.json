@@ -42,20 +42,24 @@
         "account"
       ]
     },
-    "dashboard_students_near_completion": {
-      "description": "Shows teachers dashboard information about students nearing course completion.",
-      "teacher": true,
-      "dependencies": [
-        "vue"
+    "dashboard_role_filter": {
+      "description": "Provides student and teacher dashboard views with a toggle based on enrollment.",
+      "sisUserIds": [
+        "70899",
+        "10814",
+        "50926",
+        "52680",
+        "55184"
       ],
       "locations": [
         "dashboard"
       ]
     },
-    "dashboard_role_filter": {
-      "description": "Provides student and teacher dashboard views with a toggle based on enrollment.",
-      "sisUserIds": [
-        "70899"
+    "dashboard_students_near_completion": {
+      "description": "Shows teachers dashboard information about students nearing course completion.",
+      "teacher": true,
+      "dependencies": [
+        "vue"
       ],
       "locations": [
         "dashboard"
