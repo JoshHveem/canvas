@@ -156,21 +156,60 @@ test('real report columns and report subtitles mask names and restore them on to
   const shell = new Vue({ ...definitions.get('report-table-shell'), parent: view, propsData: { table: view.table } });
   const first = view.table.columns.find(column => column.name === 'First Name');
   const last = view.table.columns.find(column => column.name === 'Last Name');
-  const course = view.table.columns.find(column => column.name === 'Next Course to Exit');
+  const course = view.table.columns.find(column => column.name === 'Current Course');
+  const majorIndex = view.table.columns.findIndex(column => column.name === 'Major Progress');
+  assert.equal(view.table.columns[majorIndex + 1].name, 'Current Course');
+  assert.equal(view.table.columns[majorIndex].wrap, true);
+  const courseProgress = view.table.columns.find(column => column.name === 'Course Progress');
+  const progressHtml = renderContent(shell, courseProgress, { upcoming_course_progress: 0.5 });
+  assert.match(progressHtml, /aria-label="Course progress"/);
+  assert.match(progressHtml, />50%<\/span>/);
+  assert.doesNotMatch(progressHtml, /btech-muted/);
   const row = { first_name: 'Ada', last_name: 'Lovelace', upcoming_course_name: 'Nursing 101' };
-  assert.equal(view.titleText, 'Nursing - At a Glance');
+  assert.equal(view.titleText, 'Nursing - At A Glance - CS');
   provider.privacy.enabled = true;
   assert.equal(renderContent(shell, first, row), 'First Name #1');
   assert.equal(renderContent(shell, last, row), 'Last Name #1');
-  assert.equal(renderContent(shell, course, row), 'Course #1');
-  assert.equal(view.titleText, 'Department #1 - At a Glance');
+  const courseHtml = renderContent(shell, course, row);
+  assert.match(courseHtml, /title="Course #1"/);
+  assert.match(courseHtml, />Course #1<\/span>/);
+  assert.match(courseHtml, /text-overflow:ellipsis/);
+  assert.doesNotMatch(courseHtml, /Nursing/);
+  assert.equal(view.titleText, 'Department #1 - At A Glance - CS');
   provider.privacy.enabled = false;
   assert.equal(renderContent(shell, last, row), 'Lovelace');
-  assert.equal(view.titleText, 'Nursing - At a Glance');
+  assert.equal(view.titleText, 'Nursing - At A Glance - CS');
   shell.$destroy(); view.$destroy(); provider.$destroy();
 });
 
-test('Pending Form remains clickable and prefills the table aliases when names are anonymized', () => {
+test('at-a-glance submission history charts and sorts 14 calendar days within the narrower column', () => {
+  const { provider, definitions } = setup();
+  const view = new Vue({
+    ...definitions.get('reports-students-at-a-glance'), parent: provider,
+    mounted: [], propsData: { reportContext: {} }
+  });
+  const column = view.table.columns.find(column => column.name === 'Submission History');
+  const row = { submissions_by_date: { '2026-11-01': 100, '2026-11-02': 3, '2026-11-15': 2 } };
+  const graph = new Vue({ ...definitions.get('submission-history-graph'), propsData: column.cellProps(row) });
+  const defaultGraph = new Vue({ ...definitions.get('submission-history-graph') });
+  try {
+    assert.equal(column.width, '10rem');
+    assert.equal(graph.normalizedWidth, 150);
+    assert.equal(graph.bars.length, 14);
+    assert.equal(graph.bars[0].date, '2026-11-02');
+    assert.equal(graph.bars[13].date, '2026-11-15');
+    assert.equal(graph.summary, '5 submissions in the 14-day window ending 2026-11-15.');
+    assert.equal(view.submissionHistoryTotal(row), 5);
+    assert.equal(view.submissionHistoryTotal({}), 0);
+    assert.ok(graph.bars.every(bar => bar.x + bar.width <= 147));
+    assert.equal(defaultGraph.normalizedDays, 30);
+    assert.equal(defaultGraph.normalizedWidth, 180);
+  } finally {
+    graph.$destroy(); defaultGraph.$destroy(); view.$destroy(); provider.$destroy();
+  }
+});
+
+test('the standing form icon stays separate from status and prefills aliases when names are anonymized', () => {
   const { provider, definitions } = setup();
   const view = new Vue({
     ...definitions.get('reports-students-at-a-glance'), parent: provider,
@@ -187,11 +226,14 @@ test('Pending Form remains clickable and prefills the table aliases when names a
   view.standingFormInstructor = { id: '99', email: 'teacher@example.com' };
   const original = renderContent(shell, standing, row);
   assert.match(original, /href="https:\/\/btech.jotform.com\/262353898849983\?/);
-  assert.match(original, />Pending Form<\/a>/);
+  assert.match(original, /class="icon-assignment"/);
+  assert.match(original, />Pending<\/span>/);
+  assert.match(original, /class="btech-pill-text"/);
+  assert.doesNotMatch(original, />Pending<\/a>/);
   assert.match(original, /name__student%5Bfirst%5D=Ada/);
   provider.privacy.enabled = true;
   const anonymized = renderContent(shell, standing, row);
-  assert.match(anonymized, />Pending Form<\/a>/);
+  assert.match(anonymized, />Pending<\/span>/);
   const params = new URL(anonymized.match(/href="([^"]+)"/)[1].replaceAll('&amp;', '&')).searchParams;
   assert.equal(renderContent(shell, first, row), 'First Name #1');
   assert.equal(params.get('name__student[first]'), 'First Name #1');
@@ -201,8 +243,11 @@ test('Pending Form remains clickable and prefills the table aliases when names a
   assert.match(params.get('email__student'), /^email\d+@example\.invalid$/);
   assert.match(params.get('email__instructor'), /^email\d+@example\.invalid$/);
   assert.notEqual(params.get('email__student'), params.get('email__instructor'));
-  assert.doesNotMatch(decodeURIComponent(anonymized), /ada@example.com|teacher@example.com/);
-  assert.equal(renderContent(shell, standing, { ...row, academic_standing_code: 'W1' }), 'W1');
+  assert.doesNotMatch(decodeURIComponent(params.toString()), /ada@example.com|teacher@example.com/);
+  const currentStanding = renderContent(shell, standing, { ...row, academic_standing_code: 'W1' });
+  assert.match(currentStanding, />W1<\/span>/);
+  assert.match(currentStanding, /class="btech-pill-text"/);
+  assert.match(currentStanding, /aria-label="Open academic standing form"/);
   provider.privacy.enabled = false;
   assert.equal(renderContent(shell, standing, row), original);
   shell.$destroy(); view.$destroy(); provider.$destroy();
